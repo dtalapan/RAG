@@ -15,7 +15,7 @@ export HF_HOME
 export UV_CACHE_DIR
 
 # --- the rest lol ---
-.PHONY: install init-dirs run debug clean lint lint-strict env
+.PHONY: install init-dirs run debug clean lint lint-strict test env
 
 init-dirs:
 	@mkdir -p "$(HF_HOME)"
@@ -48,3 +48,6 @@ env:
 	@echo "UV_CACHE_DIR = $(UV_CACHE_DIR)"
 	@echo "CURDIR = $(CURDIR)"
 	@echo "USER = $(USER)"
+
+test:
+	uv run pytest -v

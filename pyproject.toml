@@ -35,3 +35,16 @@ ignore_missing_imports = true
 disallow_untyped_defs = true
 check_untyped_defs = true
 exclude = "(^\\.venv/|\\.uv-cache/|\\.cache/|\\.mypy_cache/|\\.pytest_cache/|^data/)"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+norecursedirs = [
+    "data",
+    ".venv",
+    ".cache",
+    ".uv-cache",
+    ".mypy_cache",
+    ".pytest_cache",
+    "build",
+    "dist",
+]
