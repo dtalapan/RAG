@@ -1,0 +1,37 @@
+[project]
+name = "rag-against-the-machine"
+version = "0.1.0"
+authors = ["dtalapan dtalapan@student.42lisboa.com"]
+description = "RAG pipeline over the vLLM codebase"
+requires-python = ">=3.10"
+dependencies = [
+    "pydantic>=2.7",
+    "fire>=0.6",
+    "tqdm>=4.66",
+    "transformers>=4.44",
+    "torch>=2.3",
+]
+
+[dependency-groups]
+dev = [
+    "flake8>=7.0",
+    "mypy>=1.10",
+    "pytest>=8.0",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+
+[tool.mypy]
+python_version = "3.10"
+warn_return_any = true
+warn_unused_ignores = true
+ignore_missing_imports = true
+disallow_untyped_defs = true
+check_untyped_defs = true
+exclude = "(^\\.venv/|\\.uv-cache/|\\.cache/|\\.mypy_cache/|\\.pytest_cache/|^data/)"
