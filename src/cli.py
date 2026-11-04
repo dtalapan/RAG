@@ -12,13 +12,17 @@ from src.io_utils import (
     load_dataset,
     load_search_results,
     save_search_results,
+    save_search_results_and_answer,
 )
 from src.models import (
     AnsweredQuestion,
+    MinimalAnswer,
     MinimalSearchResults,
     StudentSearchResults,
+    StudentSearchResultsAndAnswer,
 )
 from src.retrieval import bm25_search
+from src.generation import answer_question
 
 
 def _die(message: str) -> None:
@@ -89,37 +93,65 @@ class RagCLI:
         print(f"Saved student_search_results to {out_path}")
 
     def answer(self, query: str, k: int = 10) -> None:
-        _die("'answer' is not implemented yet")
+        try:
+            index = load_index(Path("data/processed"))
+            results = bm25_search(index, query, k)
+        except Exception as exc:
+            _die(f"answer failed: {exc}")
+            return
+        sources = [r.source for r in results]
+        try:
+            text = answer_question(query, sources)
+        except Exception as exc:
+            _die(f"generation failed: {exc}")
+            return
+        payload = {
+            "query": query,
+            "k": k,
+            "answer": text,
+            "retrieved_sources": [s.model_dump() for s in sources],
+        }
+        print(json.dumps(payload, indent=2))
 
     def answer_dataset(
         self,
         student_search_results_path: str,
         save_directory: str = "data/output/search_results_and_answer",
-    ) -> None:
-        _die("'answer_dataset' is not implemented yet")
-
-    def evaluate(
-        self,
-        student_search_results_path: str,
-        dataset_path: str,
+        max_questions: int = 0,
     ) -> None:
         try:
-            student = load_search_results(Path(student_search_results_path))
-            truth = load_dataset(Path(dataset_path))
+            search_results = load_search_results(
+                Path(student_search_results_path)
+            )
         except Exception as exc:
-            _die(f"evaluate failed: {exc}")
+            _die(f"answer_dataset failed: {exc}")
             return
-        answered: list[AnsweredQuestion] = [
-            cast(AnsweredQuestion, q)
-            for q in truth.rag_questions
-            if getattr(q, "sources", None)
-        ]
-        if not answered:
-            _die("no answered questions in dataset_path")
+        entries = search_results.search_results
+        if max_questions > 0:
+            entries = entries[:max_questions]
+        per_question: list[MinimalAnswer] = []
+        for r in tqdm(entries, desc="Answering", unit="q"):
+            try:
+                text = answer_question(r.question, r.retrieved_sources)
+            except Exception as exc:
+                text = f"error generating answer: {exc}"
+            per_question.append(
+                MinimalAnswer(
+                    question_id=r.question_id,
+                    question=r.question,
+                    retrieved_sources=r.retrieved_sources,
+                    answer=text,
+                )
+            )
+        out = StudentSearchResultsAndAnswer(
+            search_results=per_question, k=search_results.k
+        )
+        out_path = (
+            Path(save_directory) / Path(student_search_results_path).name
+        )
+        try:
+            save_search_results_and_answer(out_path, out)
+        except Exception as exc:
+            _die(f"save failed: {exc}")
             return
-        ks = sorted({1, 3, 5, 10, student.k})
-        metrics = recall_at_multiple_k(student, answered, ks)
-        print(f"Questions evaluated: {len(answered)}")
-        for k in ks:
-            r = metrics[k]
-            print(f"Recall@{k}: {r:.3f} ({r * 100:.1f}%)")
+        print(f"Saved student_search_results_and_answer to {out_path}")
