@@ -15,7 +15,11 @@ def test_real_python_file_offsets_and_limit() -> None:
     if not FUSED_MOE.exists():
         return
     text = FUSED_MOE.read_text(encoding="utf-8")
-    chunks = chunk_file(FUSED_MOE, "data/raw/vllm-0.10.1/.../fused_batched_moe.py", 2000)
+    chunks = chunk_file(
+        FUSED_MOE,
+        "data/raw/vllm-0.10.1/.../fused_batched_moe.py",
+        2000
+    )
     assert chunks
     for c in chunks:
         assert 0 <= c.first_character_index < c.last_character_index <= len(text)
@@ -27,11 +31,18 @@ def test_real_python_file_offsets_and_limit() -> None:
 def test_reference_span_is_covered() -> None:
     if not FUSED_MOE.exists():
         return
-    chunks = chunk_file(FUSED_MOE, "data/raw/vllm-0.10.1/.../fused_batched_moe.py", 2000)
+    chunks = chunk_file(
+        FUSED_MOE,
+        "data/raw/vllm-0.10.1/.../fused_batched_moe.py",
+        2000
+    )
     ref_start, ref_end = 28416, 28975
     hits = [
         c for c in chunks
-        if min(c.last_character_index, ref_end) > max(c.first_character_index, ref_start)
+        if min(
+            c.last_character_index,
+            ref_end
+        ) > max(c.first_character_index, ref_start)
     ]
     assert hits, "reference span overlaps no chunk"
 

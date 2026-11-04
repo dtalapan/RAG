@@ -29,7 +29,7 @@ def _die(message: str) -> None:
 class RagCLI:
     def index(
         self,
-        max_chunk_size: int = 2000,
+        max_chunk_size: int = 1200,
         raw_dir: str = "data/raw",
         save_dir: str = "data/processed",
     ) -> None:
