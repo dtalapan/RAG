@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
-DEFAULT_MAX_CHUNK_SIZE = 1200
+DEFAULT_MAX_CHUNK_SIZE = 1000
 PYTHON_SUFFIXES = frozenset({".py", ".pyi"})
 MARKDOWN_SUFFIXES = frozenset({".md", ".markdown", ".mdx", ".rst"})
 _HEADING_RE = re.compile(r"^#{1,6}\s+\S", re.MULTILINE)
