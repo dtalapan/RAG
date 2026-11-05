@@ -92,6 +92,34 @@ class RagCLI:
             return
         print(f"Saved student_search_results to {out_path}")
 
+    def evaluate(
+        self,
+        student_search_results_path: str,
+        dataset_path: str,
+    ) -> None:
+        """Report recall@k against a ground-truth dataset."""
+        try:
+            student = load_search_results(Path(student_search_results_path))
+            truth = load_dataset(Path(dataset_path))
+        except Exception as exc:  # noqa: BLE001 - CLI boundary
+            _die(f"evaluate failed: {exc}")
+            return
+
+        answered: list[AnsweredQuestion] = [
+            cast(AnsweredQuestion, q)
+            for q in truth.rag_questions
+            if getattr(q, "sources", None)
+        ]
+        if not answered:
+            _die("no answered questions in dataset_path")
+            return
+        ks = sorted({1, 3, 5, 10, student.k})
+        metrics = recall_at_multiple_k(student, answered, ks)
+        print(f"Questions evaluated: {len(answered)}")
+        for k in ks:
+            r = metrics[k]
+            print(f"Recall@{k}: {r:.3f} ({r * 100:.1f}%)")
+
     def answer(self, query: str, k: int = 10) -> None:
         try:
             index = load_index(Path("data/processed"))

@@ -89,10 +89,33 @@ def load_index(save_dir: Path) -> dict[str, Any]:
     return index
 
 
+_EXCLUDED_TOP_LEVEL = frozenset({
+    "tests", "examples", "benchmarks", "tools",
+    ".github", ".buildkite", ".gemini", ".vscode",
+    "docker", "requirements", "csrc", ".git",
+})
+
+
 def _iter_files(root: Path) -> Iterator[Path]:
+    """Yield files under root, skipping non-answer directories.
+
+    Handles both `data/raw/` and `data/raw/vllm-0.10.1/` as the root by
+    checking the first two path components against the excluded set.
+    """
+    root_resolved = root.resolve()
     for p in sorted(root.rglob("*")):
-        if p.is_file():
-            yield p
+        if not p.is_file():
+            continue
+        try:
+            rel = p.resolve().relative_to(root_resolved)
+        except ValueError:
+            continue
+        parts = rel.parts
+        if parts and parts[0] in _EXCLUDED_TOP_LEVEL:
+            continue
+        if len(parts) > 1 and parts[1] in _EXCLUDED_TOP_LEVEL:
+            continue
+        yield p
 
 
 def _save_gzip_json(path: Path, payload: Any) -> None:
