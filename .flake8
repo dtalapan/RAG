@@ -10,5 +10,6 @@ exclude =
     .mypy_cache,
     .pytest_cache,
     data,
+    exams_pkg,
     build,
     dist

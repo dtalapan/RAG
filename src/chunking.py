@@ -96,11 +96,18 @@ def chunk_python(text: str, max_chunk_size: int) -> list[tuple[int, int]]:
 def _node_span(
     node: ast.AST, line_starts: list[int], text_len: int
 ) -> tuple[int, int]:
-    start = line_starts[node.lineno - 1] + node.col_offset
+
+    def source_start(n: ast.AST) -> int:
+        lineno = getattr(n, "lineno", None)
+        col_offset = getattr(n, "col_offset", None)
+        if not isinstance(lineno, int) or not isinstance(col_offset, int):
+            raise ValueError("AST node has no source location")
+        return line_starts[lineno - 1] + col_offset
+
+    start = source_start(node)
     decorators = getattr(node, "decorator_list", None) or []
     if decorators:
-        dec_start = line_starts[decorators[0].lineno - 1] + decorators[0].col_offset
-        start = min(start, dec_start)
+        start = min(start, source_start(decorators[0]))
     end_lineno = getattr(node, "end_lineno", None)
     end_col = getattr(node, "end_col_offset", None)
     if end_lineno is None or end_col is None:
@@ -163,6 +170,7 @@ def _greedy_merge(
         elif ce - cur_start <= max_chunk_size:
             cur_end = ce
         else:
+            assert cur_end is not None
             result.append((cur_start, cur_end))
             cur_start, cur_end = cs, ce
     if cur_start is not None and cur_end is not None:
@@ -222,6 +230,7 @@ def _merge_sections(
         elif e - cur_start <= max_chunk_size:
             cur_end = e
         else:
+            assert cur_end is not None
             result.append((cur_start, cur_end))
             cur_start, cur_end = s, e
     if cur_start is not None and cur_end is not None:

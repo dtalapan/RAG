@@ -16,3 +16,5 @@ build/
 data/raw/
 data/processed/
 data/output/exams_pkg/
+exams_pkg/
+data/output

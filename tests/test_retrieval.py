@@ -1,9 +1,15 @@
+from typing import Any
 from src.evaluation import overlap_ratio, recall_at_multiple_k
-from src.models import AnsweredQuestion, MinimalSource, StudentSearchResults
+from src.models import (
+    AnsweredQuestion,
+    MinimalSearchResults,
+    MinimalSource,
+    StudentSearchResults
+)
 from src.retrieval import bm25_search
 
 
-def _tiny_index() -> dict:
+def _tiny_index() -> dict[str, Any]:
     return {
         "version": 1,
         "max_chunk_size": 2000,
@@ -77,34 +83,34 @@ def test_recall_at_multiple_k_positive_and_negative() -> None:
     perfect = StudentSearchResults(
         k=5,
         search_results=[
-            {
-                "question_id": "q1",
-                "question": "?",
-                "retrieved_sources": [
-                    {
-                        "file_path": "a.py",
-                        "first_character_index": 0,
-                        "last_character_index": 100,
-                    }
+            MinimalSearchResults(
+                question_id="q1",
+                question="?",
+                retrieved_sources=[
+                    MinimalSource(
+                        file_path="a.py",
+                        first_character_index=0,
+                        last_character_index=100,
+                    )
                 ],
-            }
+            )
         ],
     )
     assert recall_at_multiple_k(perfect, truth, [1])[1] == 1.0
     miss = StudentSearchResults(
         k=5,
         search_results=[
-            {
-                "question_id": "q1",
-                "question": "?",
-                "retrieved_sources": [
-                    {
-                        "file_path": "z.py",
-                        "first_character_index": 0,
-                        "last_character_index": 100,
-                    }
+            MinimalSearchResults(
+                question_id="q1",
+                question="?",
+                retrieved_sources=[
+                    MinimalSource(
+                        file_path="z.py",
+                        first_character_index=0,
+                        last_character_index=100,
+                    )
                 ],
-            }
+            )
         ],
     )
     assert recall_at_multiple_k(miss, truth, [1])[1] == 0.0

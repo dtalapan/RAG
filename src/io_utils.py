@@ -1,6 +1,7 @@
 """JSON I/O helpers with pydantic validation and graceful errors."""
 
 from __future__ import annotations
+from typing import Any
 import json
 from pathlib import Path
 from pydantic import ValidationError
@@ -11,7 +12,7 @@ from src.models import (
 )
 
 
-def _read_json(path: Path) -> dict:
+def _read_json(path: Path) -> dict[str, Any]:
     if not path.exists():
         raise FileNotFoundError(f"file not found: {path}")
     if not path.is_file():

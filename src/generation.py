@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 from functools import lru_cache
 from pathlib import Path
+from typing import cast
 import torch
 from transformers import (
     AutoModelForCausalLM,
@@ -104,5 +105,6 @@ def answer_question(question: str, sources: list[MinimalSource]) -> str:
             pad_token_id=tokenizer.eos_token_id,
         )
     new_tokens = output[0][inputs["input_ids"].shape[-1]:]
-    answer = tokenizer.decode(new_tokens, skip_special_tokens=True).strip()
+    decoded = tokenizer.decode(new_tokens, skip_special_tokens=True)
+    answer = cast(str, decoded).strip()
     return answer or "I don't have enough information to answer this question."
