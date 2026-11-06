@@ -105,12 +105,12 @@ def _node_span(
         return line_starts[lineno - 1] + col_offset
 
     start = source_start(node)
-    decorators = getattr(node, "decorator_list", None) or []
+    decorators: list[ast.expr] = getattr(node, "decorator_list", [])
     if decorators:
         start = min(start, source_start(decorators[0]))
     end_lineno = getattr(node, "end_lineno", None)
     end_col = getattr(node, "end_col_offset", None)
-    if end_lineno is None or end_col is None:
+    if not isinstance(end_lineno, int) or not isinstance(end_col, int):
         return start, text_len
     return start, line_starts[end_lineno - 1] + end_col
 
