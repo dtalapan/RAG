@@ -15,4 +15,4 @@ build/
 # Large / generated data
 data/raw/
 data/processed/
-data/output/
+data/output/exams_pkg/
