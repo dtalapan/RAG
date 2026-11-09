@@ -40,7 +40,7 @@ def load_pickle_index(save_dir: Path) -> dict[str, Any] | None:
     if not isinstance(loaded, dict):
         return None
     return loaded
-  
+
 
 def index_fingerprint(save_dir: Path) -> str:
     for name in (PICKLE_INDE_FILENAME, GZIP_INDEX_FILENAME):

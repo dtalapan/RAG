@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import cast
 from tqdm import tqdm
 from src.evaluation import recall_at_multiple_k
+from src.generation import answer_question
 from src.indexing import build_index, load_index
 from src.io_utils import (
     load_dataset,
@@ -21,8 +22,7 @@ from src.models import (
     StudentSearchResults,
     StudentSearchResultsAndAnswer,
 )
-from src.retrieval import bm25_search
-from src.generation import answer_question
+from src.retrieval import ScoredChunk, bm25_search
 from src.caching import (
     CACHE_DB_FILENAME,
     get_cached_results,
@@ -39,11 +39,11 @@ def _die(message: str) -> None:
 def _search_with_cache(
     query: str,
     k: int,
-    index: dict,
+    index: dict[str, object],
     cache_path: Path | None,
     fp: str,
     use_cache: bool,
-):
+) -> list[ScoredChunk]:
     """Single source of truth for search + optional caching."""
     if use_cache and cache_path is not None:
         cached = get_cached_results(cache_path, fp, query, k)
@@ -140,7 +140,7 @@ class RagCLI:
         try:
             student = load_search_results(Path(student_search_results_path))
             truth = load_dataset(Path(dataset_path))
-        except Exception as exc:  # noqa: BLE001 - CLI boundary
+        except Exception as exc:
             _die(f"evaluate failed: {exc}")
             return
 
@@ -161,8 +161,6 @@ class RagCLI:
 
     def answer(self, query: str, k: int = 10, no_cache: bool = False) -> None:
         """Answer a single query using the retrieved context."""
-        from src.generation import answer_question
-
         index_path = Path("data/processed")
         try:
             index = load_index(index_path)
@@ -196,13 +194,11 @@ class RagCLI:
         no_cache: bool = False,
     ) -> None:
         """Generate answers for a dataset of search results."""
-        from src.generation import answer_question
-
         try:
             search_results = load_search_results(
                 Path(student_search_results_path)
             )
-        except Exception as exc:  # noqa: BLE001 - CLI boundary
+        except Exception as exc:
             _die(f"answer_dataset failed: {exc}")
             return
         cache_path = (
@@ -210,18 +206,16 @@ class RagCLI:
             if no_cache
             else Path("data/processed") / CACHE_DB_FILENAME
         )
-
         entries = search_results.search_results
         if max_questions > 0:
             entries = entries[:max_questions]
-
         per_question: list[MinimalAnswer] = []
         for r in tqdm(entries, desc="Answering", unit="q"):
             try:
                 text = answer_question(
                     r.question, r.retrieved_sources, cache_path=cache_path
                 )
-            except Exception as exc:  # noqa: BLE001 - CLI boundary
+            except Exception as exc:
                 text = f"error generating answer: {exc}"
             per_question.append(
                 MinimalAnswer(
@@ -239,7 +233,7 @@ class RagCLI:
         )
         try:
             save_search_results_and_answer(out_path, out)
-        except Exception as exc:  # noqa: BLE001 - CLI boundary
+        except Exception as exc:
             _die(f"save failed: {exc}")
             return
         print(f"Saved student_search_results_and_answer to {out_path}")
