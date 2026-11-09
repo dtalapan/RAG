@@ -23,11 +23,36 @@ from src.models import (
 )
 from src.retrieval import bm25_search
 from src.generation import answer_question
+from src.caching import (
+    CACHE_DB_FILENAME,
+    get_cached_results,
+    index_fingerprint,
+    set_cached_results,
+)
 
 
 def _die(message: str) -> None:
     print(f"error: {message}", file=sys.stderr)
     sys.exit(1)
+
+
+def _search_with_cache(
+    query: str,
+    k: int,
+    index: dict,
+    cache_path: Path | None,
+    fp: str,
+    use_cache: bool,
+):
+    """Single source of truth for search + optional caching."""
+    if use_cache and cache_path is not None:
+        cached = get_cached_results(cache_path, fp, query, k)
+        if cached is not None:
+            return cached
+    results = bm25_search(index, query, k)
+    if use_cache and cache_path is not None:
+        set_cached_results(cache_path, fp, query, k, results)
+    return results
 
 
 class RagCLI:
@@ -47,13 +72,19 @@ class RagCLI:
             f"under {save_dir}"
         )
 
-    def search(self, query: str, k: int = 10) -> None:
+    def search(self, query: str, k: int = 10, no_cache: bool = False) -> None:
+        """Return the top-k sources for a single query (JSON on stdout)."""
+        index_path = Path("data/processed")
         try:
-            index = load_index(Path("data/processed"))
-            results = bm25_search(index, query, k)
+            index = load_index(index_path)
         except Exception as exc:
             _die(f"search failed: {exc}")
             return
+        cache_path = None if no_cache else index_path / CACHE_DB_FILENAME
+        fp = index_fingerprint(index_path)
+        results = _search_with_cache(
+            query, k, index, cache_path, fp, use_cache=not no_cache
+        )
         payload = {
             "query": query,
             "k": k,
@@ -66,21 +97,29 @@ class RagCLI:
         dataset_path: str,
         k: int = 10,
         save_directory: str = "data/output/search_results",
+        no_cache: bool = False,
     ) -> None:
+        """Run search over a whole dataset and save JSON."""
+        index_path = Path("data/processed")
         try:
-            index = load_index(Path("data/processed"))
+            index = load_index(index_path)
             dataset = load_dataset(Path(dataset_path))
         except Exception as exc:
             _die(f"search_dataset failed: {exc}")
             return
+        cache_path = None if no_cache else index_path / CACHE_DB_FILENAME
+        fp = index_fingerprint(index_path)
+
         per_question: list[MinimalSearchResults] = []
         for q in tqdm(dataset.rag_questions, desc="Searching", unit="q"):
-            top = bm25_search(index, q.question, k)
+            results = _search_with_cache(
+                q.question, k, index, cache_path, fp, use_cache=not no_cache
+            )
             per_question.append(
                 MinimalSearchResults(
                     question_id=q.question_id,
                     question=q.question,
-                    retrieved_sources=[r.source for r in top],
+                    retrieved_sources=[r.source for r in results],
                 )
             )
         out = StudentSearchResults(search_results=per_question, k=k)
@@ -120,17 +159,25 @@ class RagCLI:
             r = metrics[k]
             print(f"Recall@{k}: {r:.3f} ({r * 100:.1f}%)")
 
-    def answer(self, query: str, k: int = 10) -> None:
+    def answer(self, query: str, k: int = 10, no_cache: bool = False) -> None:
+        """Answer a single query using the retrieved context."""
+        from src.generation import answer_question
+
+        index_path = Path("data/processed")
         try:
-            index = load_index(Path("data/processed"))
-            results = bm25_search(index, query, k)
-        except Exception as exc:
+            index = load_index(index_path)
+        except Exception as exc:  # noqa: BLE001 - CLI boundary
             _die(f"answer failed: {exc}")
             return
+        cache_path = None if no_cache else index_path / CACHE_DB_FILENAME
+        fp = index_fingerprint(index_path)
+        results = _search_with_cache(
+            query, k, index, cache_path, fp, use_cache=not no_cache
+        )
         sources = [r.source for r in results]
         try:
-            text = answer_question(query, sources)
-        except Exception as exc:
+            text = answer_question(query, sources, cache_path=cache_path)
+        except Exception as exc:  # noqa: BLE001 - CLI boundary
             _die(f"generation failed: {exc}")
             return
         payload = {
@@ -146,22 +193,35 @@ class RagCLI:
         student_search_results_path: str,
         save_directory: str = "data/output/search_results_and_answer",
         max_questions: int = 0,
+        no_cache: bool = False,
     ) -> None:
+        """Generate answers for a dataset of search results."""
+        from src.generation import answer_question
+
         try:
             search_results = load_search_results(
                 Path(student_search_results_path)
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - CLI boundary
             _die(f"answer_dataset failed: {exc}")
             return
+        cache_path = (
+            None
+            if no_cache
+            else Path("data/processed") / CACHE_DB_FILENAME
+        )
+
         entries = search_results.search_results
         if max_questions > 0:
             entries = entries[:max_questions]
+
         per_question: list[MinimalAnswer] = []
         for r in tqdm(entries, desc="Answering", unit="q"):
             try:
-                text = answer_question(r.question, r.retrieved_sources)
-            except Exception as exc:
+                text = answer_question(
+                    r.question, r.retrieved_sources, cache_path=cache_path
+                )
+            except Exception as exc:  # noqa: BLE001 - CLI boundary
                 text = f"error generating answer: {exc}"
             per_question.append(
                 MinimalAnswer(
@@ -179,7 +239,7 @@ class RagCLI:
         )
         try:
             save_search_results_and_answer(out_path, out)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - CLI boundary
             _die(f"save failed: {exc}")
             return
         print(f"Saved student_search_results_and_answer to {out_path}")

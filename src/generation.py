@@ -76,10 +76,21 @@ def build_prompt(question: str, sources: list[MinimalSource]) -> str:
     )
 
 
-def answer_question(question: str, sources: list[MinimalSource]) -> str:
+def answer_question(
+    question: str,
+    sources: list[MinimalSource],
+    cache_path: Path | None = None,
+) -> str:
+    """Generate a grounded answer, using the cache when provided."""
     if not sources:
         return "I don't have enough information to answer this question."
     prompt = build_prompt(question, sources)
+    if cache_path is not None:
+        from src.caching import get_cached_answer
+
+        cached = get_cached_answer(cache_path, prompt)
+        if cached:
+            return cached
     try:
         tokenizer, model = _load_model()
     except Exception as exc:
@@ -107,4 +118,9 @@ def answer_question(question: str, sources: list[MinimalSource]) -> str:
     new_tokens = output[0][inputs["input_ids"].shape[-1]:]
     decoded = tokenizer.decode(new_tokens, skip_special_tokens=True)
     answer = cast(str, decoded).strip()
-    return answer or "I don't have enough information to answer this question."
+    if not answer:
+        answer = "I don't have enough information to answer this question."
+    if cache_path is not None:
+        from src.caching import set_cached_answer
+        set_cached_answer(cache_path, prompt, answer)
+    return answer

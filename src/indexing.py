@@ -18,6 +18,7 @@ import json
 from pathlib import Path
 from typing import Any, Iterator
 from tqdm import tqdm
+from src.caching import load_pickle_index, save_pickle_index
 from src.chunking import DEFAULT_MAX_CHUNK_SIZE, chunk_file
 from src.tokenization import tokenize
 
@@ -70,10 +71,14 @@ def build_index(
         },
     }
     _save_gzip_json(save_dir / INDEX_FILENAME, index)
+    save_pickle_index(index, save_dir)
     return index
 
 
 def load_index(save_dir: Path) -> dict[str, Any]:
+    cached = load_pickle_index(save_dir)
+    if cached is not None and cached.get("version") == INDEX_VERSION:
+        return cached
     path = save_dir / INDEX_FILENAME
     if not path.exists():
         raise FileNotFoundError(
