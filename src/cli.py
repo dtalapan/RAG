@@ -29,6 +29,7 @@ from src.caching import (
     index_fingerprint,
     set_cached_results,
 )
+from src.http_api import serve as serve_impl
 
 
 def _die(message: str) -> None:
@@ -159,12 +160,24 @@ class RagCLI:
             r = metrics[k]
             print(f"Recall@{k}: {r:.3f} ({r * 100:.1f}%)")
 
+    def serve(
+        self,
+        host: str = "127.0.0.1",
+        port: int = 8000,
+        index_path: str = "data/processed",
+    ) -> None:
+        try:
+            serve_impl(host=host, port=port, index_path=Path(index_path))
+        except KeyboardInterrupt:
+            pass
+        except Exception as exc:
+            _die(f"serve failed: {exc}")
+
     def answer(self, query: str, k: int = 10, no_cache: bool = False) -> None:
-        """Answer a single query using the retrieved context."""
         index_path = Path("data/processed")
         try:
             index = load_index(index_path)
-        except Exception as exc:  # noqa: BLE001 - CLI boundary
+        except Exception as exc:
             _die(f"answer failed: {exc}")
             return
         cache_path = None if no_cache else index_path / CACHE_DB_FILENAME

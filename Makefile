@@ -15,7 +15,7 @@ export HF_HOME
 export UV_CACHE_DIR
 
 # --- the rest lol ---
-.PHONY: install init-dirs run debug clean lint lint-strict test clean-cache env
+.PHONY: install init-dirs run debug clean lint lint-strict test serve clean-cache env
 
 init-dirs:
 	@mkdir -p "$(HF_HOME)"
@@ -51,6 +51,9 @@ env:
 
 test:
 	uv run pytest -v
+
+serve:
+	uv run python -m src serve --host 127.0.0.1 --port 8000
 
 clean-cache:
 	rm -f data/processed/cache.db
