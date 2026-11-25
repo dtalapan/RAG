@@ -8,7 +8,11 @@ from typing import cast
 from tqdm import tqdm
 from src.evaluation import recall_at_multiple_k
 from src.generation import answer_question
-from src.indexing import build_index, load_index
+from src.indexing import (
+    build_index,
+    build_index_incremental,
+    load_index,
+)
 from src.io_utils import (
     load_dataset,
     load_search_results,
@@ -62,10 +66,19 @@ class RagCLI:
         max_chunk_size: int = 1000,
         raw_dir: str = "data/raw",
         save_dir: str = "data/processed",
+        incremental: bool = False,
     ) -> None:
+        """Ingest raw_dir and build (or incrementally update) the index."""
         try:
-            index = build_index(Path(raw_dir), Path(save_dir), max_chunk_size)
-        except Exception as exc:
+            if incremental:
+                index = build_index_incremental(
+                    Path(raw_dir), Path(save_dir), max_chunk_size
+                )
+            else:
+                index = build_index(
+                    Path(raw_dir), Path(save_dir), max_chunk_size
+                )
+        except Exception as exc:  # noqa: BLE001 - CLI boundary
             _die(f"index failed: {exc}")
             return
         print(
