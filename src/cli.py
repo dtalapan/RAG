@@ -26,7 +26,14 @@ from src.models import (
     StudentSearchResults,
     StudentSearchResultsAndAnswer,
 )
-from src.retrieval import ScoredChunk, bm25_search
+from src.embeddings import EMBEDDINGS_FILENAME, load_embeddings
+from src.retrieval import (
+    ScoredChunk,
+    bm25_search,
+    hybrid_search,
+    rerank_search,
+    semantic_search,
+)
 from src.caching import (
     CACHE_DB_FILENAME,
     get_cached_results,
@@ -41,22 +48,59 @@ def _die(message: str) -> None:
     sys.exit(1)
 
 
+def _retrieve(
+    index: dict[str, Any],
+    query: str,
+    k: int,
+    mode: str,
+    index_path: Path,
+) -> list[ScoredChunk]:
+    """Dispatch to bm25 / semantic / hybrid / rerank retrieval."""
+    if mode == "bm25":
+        return bm25_search(index, query, k)
+    if mode == "semantic":
+        emb = load_embeddings(index_path / EMBEDDINGS_FILENAME)
+        if emb is None:
+            raise RuntimeError(
+                "semantic mode requires embeddings; "
+                "run `index --with-embeddings` first"
+            )
+        return semantic_search(index, emb, query, k)
+    if mode == "hybrid":
+        emb = load_embeddings(index_path / EMBEDDINGS_FILENAME)
+        if emb is None:
+            raise RuntimeError(
+                "hybrid mode requires embeddings; "
+                "run `index --with-embeddings` first"
+            )
+        return hybrid_search(index, emb, query, k)
+    if mode == "rerank":
+        return rerank_search(index, query, k)
+    raise ValueError(f"unknown mode: {mode}")
+
+
 def _search_with_cache(
     query: str,
     k: int,
-    index: dict[str, object],
+    index: dict[str, Any],
     cache_path: Path | None,
     fp: str,
     use_cache: bool,
+    mode: str,
+    index_path: Path,
 ) -> list[ScoredChunk]:
     """Single source of truth for search + optional caching."""
     if use_cache and cache_path is not None:
-        cached = get_cached_results(cache_path, fp, query, k)
+        cached = get_cached_results(
+            cache_path, fp, query, k, mode=mode
+        )
         if cached is not None:
             return cached
-    results = bm25_search(index, query, k)
+    results = _retrieve(index, query, k, mode, index_path)
     if use_cache and cache_path is not None:
-        set_cached_results(cache_path, fp, query, k, results)
+        set_cached_results(
+            cache_path, fp, query, k, results, mode=mode
+        )
     return results
 
 
@@ -67,41 +111,67 @@ class RagCLI:
         raw_dir: str = "data/raw",
         save_dir: str = "data/processed",
         incremental: bool = False,
+        with_embeddings: bool = False,
     ) -> None:
         """Ingest raw_dir and build (or incrementally update) the index."""
         try:
             if incremental:
                 index = build_index_incremental(
-                    Path(raw_dir), Path(save_dir), max_chunk_size
+                    Path(raw_dir),
+                    Path(save_dir),
+                    max_chunk_size,
                 )
+                if with_embeddings:
+                    from src.indexing import _build_semantic_index
+
+                    _build_semantic_index(index, Path(save_dir))
             else:
                 index = build_index(
-                    Path(raw_dir), Path(save_dir), max_chunk_size
+                    Path(raw_dir),
+                    Path(save_dir),
+                    max_chunk_size,
+                    with_embeddings=with_embeddings,
                 )
         except Exception as exc:  # noqa: BLE001 - CLI boundary
             _die(f"index failed: {exc}")
             return
-        print(
+        msg = (
             f"Ingestion complete! Indexed {index['n_docs']} chunks "
             f"under {save_dir}"
         )
+        if with_embeddings:
+            msg += " (+ semantic embeddings)"
+        print(msg)
 
-    def search(self, query: str, k: int = 10, no_cache: bool = False) -> None:
+    def search(
+        self,
+        query: str,
+        k: int = 10,
+        no_cache: bool = False,
+        mode: str = "bm25",
+    ) -> None:
         """Return the top-k sources for a single query (JSON on stdout)."""
         index_path = Path("data/processed")
         try:
             index = load_index(index_path)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - CLI boundary
             _die(f"search failed: {exc}")
             return
         cache_path = None if no_cache else index_path / CACHE_DB_FILENAME
         fp = index_fingerprint(index_path)
-        results = _search_with_cache(
-            query, k, index, cache_path, fp, use_cache=not no_cache
-        )
+        try:
+            results = _search_with_cache(
+                query, k, index, cache_path, fp,
+                use_cache=not no_cache,
+                mode=mode, index_path=index_path,
+            )
+        except Exception as exc:  # noqa: BLE001 - CLI boundary
+            _die(f"search failed: {exc}")
+            return
         payload = {
             "query": query,
             "k": k,
+            "mode": mode,
             "retrieved_sources": [r.source.model_dump() for r in results],
         }
         print(json.dumps(payload, indent=2))
@@ -112,23 +182,34 @@ class RagCLI:
         k: int = 10,
         save_directory: str = "data/output/search_results",
         no_cache: bool = False,
+        mode: str = "bm25",
     ) -> None:
         """Run search over a whole dataset and save JSON."""
         index_path = Path("data/processed")
         try:
             index = load_index(index_path)
             dataset = load_dataset(Path(dataset_path))
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - CLI boundary
             _die(f"search_dataset failed: {exc}")
             return
         cache_path = None if no_cache else index_path / CACHE_DB_FILENAME
         fp = index_fingerprint(index_path)
 
         per_question: list[MinimalSearchResults] = []
-        for q in tqdm(dataset.rag_questions, desc="Searching", unit="q"):
-            results = _search_with_cache(
-                q.question, k, index, cache_path, fp, use_cache=not no_cache
-            )
+        for q in tqdm(
+            dataset.rag_questions,
+            desc=f"Searching ({mode})",
+            unit="q",
+        ):
+            try:
+                results = _search_with_cache(
+                    q.question, k, index, cache_path, fp,
+                    use_cache=not no_cache,
+                    mode=mode, index_path=index_path,
+                )
+            except Exception as exc:  # noqa: BLE001 - CLI boundary
+                _die(f"search_dataset failed on {q.question_id}: {exc}")
+                return
             per_question.append(
                 MinimalSearchResults(
                     question_id=q.question_id,
@@ -140,7 +221,7 @@ class RagCLI:
         out_path = Path(save_directory) / Path(dataset_path).name
         try:
             save_search_results(out_path, out)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - CLI boundary
             _die(f"save failed: {exc}")
             return
         print(f"Saved student_search_results to {out_path}")
@@ -196,7 +277,9 @@ class RagCLI:
         cache_path = None if no_cache else index_path / CACHE_DB_FILENAME
         fp = index_fingerprint(index_path)
         results = _search_with_cache(
-            query, k, index, cache_path, fp, use_cache=not no_cache
+            query, k, index, cache_path, fp,
+            use_cache=not no_cache,
+            mode="bm25", index_path=index_path,
         )
         sources = [r.source for r in results]
         try:

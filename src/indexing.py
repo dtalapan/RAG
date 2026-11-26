@@ -44,6 +44,7 @@ from tqdm import tqdm
 
 from src.caching import load_pickle_index, save_pickle_index
 from src.chunking import DEFAULT_MAX_CHUNK_SIZE, chunk_file
+from src.embeddings import EMBEDDINGS_FILENAME, build_embeddings
 from src.tokenization import tokenize
 
 INDEX_FILENAME = "bm25_index.json.gz"
@@ -62,6 +63,7 @@ def build_index(
     raw_dir: Path,
     save_dir: Path,
     max_chunk_size: int = DEFAULT_MAX_CHUNK_SIZE,
+    with_embeddings: bool = False,
 ) -> dict[str, Any]:
     """Walk raw_dir, chunk every text file, build index + manifest."""
     save_dir.mkdir(parents=True, exist_ok=True)
@@ -77,7 +79,10 @@ def build_index(
             "size": st.st_size,
             "chunks": _process_file(path, label, max_chunk_size),
         }
-    return _finalize(files_manifest, save_dir, max_chunk_size)
+    index = _finalize(files_manifest, save_dir, max_chunk_size)
+    if with_embeddings:
+        _build_semantic_index(index, save_dir)
+    return index
 
 
 def build_index_incremental(
@@ -275,6 +280,17 @@ def _iter_files(root: Path) -> Iterator[Path]:
         if len(parts) > 1 and parts[1] in _EXCLUDED_TOP_LEVEL:
             continue
         yield p
+
+
+def _build_semantic_index(
+    index: dict[str, Any], save_dir: Path
+) -> None:
+    """Encode all chunks and persist embeddings next to the BM25 index."""
+    texts = [c["text"] for c in index["chunks"]]
+    if not texts:
+        print("[embeddings] no chunks to encode", file=sys.stderr)
+        return
+    build_embeddings(texts, save_dir / EMBEDDINGS_FILENAME)
 
 
 def _save_gzip_json(path: Path, payload: Any) -> None:

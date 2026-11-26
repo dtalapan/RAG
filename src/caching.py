@@ -10,13 +10,13 @@ from typing import Any
 from src.models import MinimalSource
 from src.retrieval import ScoredChunk
 
-PICKLE_INDE_FILENAME = "bm25_index.pkl"
+PICKLE_INDEX_FILENAME = "bm25_index.pkl"
 GZIP_INDEX_FILENAME = "bm25_index.json_gz"
 CACHE_DB_FILENAME = "cache.db"
 
 
 def save_pickle_index(index: dict[str, Any], save_dir: Path) -> None:
-    path = save_dir / PICKLE_INDE_FILENAME
+    path = save_dir / PICKLE_INDEX_FILENAME
     tmp = path.with_suffix(path.suffix + ".tmp")
     with tmp.open("wb") as fh:
         pickle.dump(index, fh, protocol=pickle.HIGHEST_PROTOCOL)
@@ -24,7 +24,7 @@ def save_pickle_index(index: dict[str, Any], save_dir: Path) -> None:
 
 
 def load_pickle_index(save_dir: Path) -> dict[str, Any] | None:
-    path = save_dir / PICKLE_INDE_FILENAME
+    path = save_dir / PICKLE_INDEX_FILENAME
     if not path.exists():
         return None
     try:
@@ -43,12 +43,18 @@ def load_pickle_index(save_dir: Path) -> dict[str, Any] | None:
 
 
 def index_fingerprint(save_dir: Path) -> str:
-    for name in (PICKLE_INDE_FILENAME, GZIP_INDEX_FILENAME):
+    """Stable string that changes when index or embeddings are rebuilt."""
+    parts: list[str] = []
+    for name in (
+        PICKLE_INDEX_FILENAME,
+        GZIP_INDEX_FILENAME,
+        "embeddings.pt",
+    ):
         path = save_dir / name
         if path.exists():
             st = path.stat()
-            return f"{name}:{st.st_mtime_ns}: {st.st_size}"
-    return "none"
+            parts.append(f"{name}:{st.st_mtime_ns}:{st.st_size}")
+    return "|".join(parts) if parts else "none"
 
 
 def _connect(cache_path: Path) -> sqlite3.Connection:
@@ -64,10 +70,13 @@ def _connect(cache_path: Path) -> sqlite3.Connection:
     )
     return conn
 
-
-def _query_key(index_fp: str, query: str, k: int) -> str:
+def _query_key(
+    index_fp: str, query: str, k: int, mode: str = "bm25"
+) -> str:
     h = hashlib.sha256()
     h.update(index_fp.encode())
+    h.update(b"\0")
+    h.update(mode.encode())
     h.update(b"\0")
     h.update(query.encode())
     h.update(b"\0")
@@ -80,7 +89,11 @@ def _answer_key(prompt: str) -> str:
 
 
 def get_cached_results(
-    cache_path: Path, index_fp: str, query: str, k: int
+    cache_path: Path,
+    index_fp: str,
+    query: str,
+    k: int,
+    mode: str = "bm25",
 ) -> list[ScoredChunk] | None:
     """Return cached top-k results or None."""
     if not cache_path.exists():
@@ -89,7 +102,7 @@ def get_cached_results(
         with _connect(cache_path) as conn:
             row = conn.execute(
                 "SELECT value FROM query_cache WHERE key = ?",
-                (_query_key(index_fp, query, k),),
+                (_query_key(index_fp, query, k, mode),),
             ).fetchone()
     except sqlite3.Error:
         return None
@@ -115,6 +128,7 @@ def set_cached_results(
     query: str,
     k: int,
     results: list[ScoredChunk],
+    mode: str = "bm25",
 ) -> None:
     """Persist top-k results. Best effort; failures are silently ignored."""
     payload = [
@@ -125,7 +139,7 @@ def set_cached_results(
         with _connect(cache_path) as conn:
             conn.execute(
                 "INSERT OR REPLACE INTO query_cache (key, value) VALUES (?, ?)",
-                (_query_key(index_fp, query, k), json.dumps(payload)),
+                (_query_key(index_fp, query, k, mode), json.dumps(payload)),
             )
     except sqlite3.Error:
         pass
