@@ -24,7 +24,6 @@ class RagRequestHandler(BaseHTTPRequestHandler):
     _index_fp: str = ""
     server_version = "RagHTTP/1.0"
 
-
     def _send_json(self, status: int, payload: dict[str, Any]) -> None:
         body = json.dumps(payload, indent=2).encode("utf-8")
         self.send_response(status)
@@ -226,9 +225,8 @@ def serve(
     index_path: Path = Path("data/processed"),
 ) -> None:
     server = make_server(host, port, index_path)
-    actual_host, actual_port = server.server_address[:2]
     print(
-        f"Serving on http://{actual_host}:{actual_port}",
+        f"Serving on http://{server.server_name}:{server.server_port}",
         file=sys.stderr,
     )
     print(

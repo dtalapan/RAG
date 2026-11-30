@@ -5,7 +5,6 @@ shuts it down. Fast (~1-2s per test) because the fake index is tiny.
 """
 
 from __future__ import annotations
-
 import gzip
 import json
 import socket
@@ -13,9 +12,8 @@ import threading
 from http.client import HTTPConnection
 from pathlib import Path
 from typing import Any, Iterator
-
+from urllib.parse import urlparse
 import pytest
-
 from src.http_api import make_server
 from src.indexing import INDEX_FILENAME, INDEX_VERSION
 
@@ -23,7 +21,8 @@ from src.indexing import INDEX_FILENAME, INDEX_VERSION
 def _free_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+        port = s.getsockname()[1]
+        return int(port)
 
 
 def _write_fake_index(tmp_path: Path) -> None:
@@ -78,10 +77,12 @@ def server_url(tmp_path: Path) -> Iterator[str]:
 def _get(
     url: str, path: str
 ) -> tuple[int, dict[str, Any]]:
-    from urllib.parse import urlparse
-
     parsed = urlparse(url)
-    conn = HTTPConnection(parsed.hostname, parsed.port, timeout=5)
+    host = parsed.hostname
+    port = parsed.port
+    assert host is not None, "URL has no hostname"
+    assert port is not None, "URL has no port"
+    conn = HTTPConnection(host, port, timeout=5)
     conn.request("GET", path)
     resp = conn.getresponse()
     body = json.loads(resp.read())
@@ -92,10 +93,12 @@ def _get(
 def _post(
     url: str, path: str, payload: dict[str, Any]
 ) -> tuple[int, dict[str, Any]]:
-    from urllib.parse import urlparse
-
     parsed = urlparse(url)
-    conn = HTTPConnection(parsed.hostname, parsed.port, timeout=5)
+    host = parsed.hostname
+    port = parsed.port
+    assert host is not None, "URL has no hostname"
+    assert port is not None, "URL has no port"
+    conn = HTTPConnection(host, port, timeout=5)
     raw = json.dumps(payload).encode("utf-8")
     conn.request(
         "POST",
@@ -145,10 +148,12 @@ def test_search_missing_query(server_url: str) -> None:
 
 
 def test_post_bad_json(server_url: str) -> None:
-    from urllib.parse import urlparse
-
     parsed = urlparse(server_url)
-    conn = HTTPConnection(parsed.hostname, parsed.port, timeout=5)
+    host = parsed.hostname
+    port = parsed.port
+    assert host is not None, "URL has no hostname"
+    assert port is not None, "URL has no port"
+    conn = HTTPConnection(host, port, timeout=5)
     conn.request(
         "POST",
         "/search",

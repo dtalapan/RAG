@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 from tqdm import tqdm
 from src.evaluation import recall_at_multiple_k
 from src.generation import answer_question

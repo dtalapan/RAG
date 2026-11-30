@@ -1,10 +1,8 @@
 """Cross-encoder reranker for hybrid retrieval."""
 
 from __future__ import annotations
-
 import os
 from functools import lru_cache
-
 import torch
 from transformers import (
     AutoModelForSequenceClassification,
@@ -24,7 +22,7 @@ def _load_reranker() -> tuple[PreTrainedTokenizerBase, torch.nn.Module]:
     model = AutoModelForSequenceClassification.from_pretrained(
         MODEL_NAME, dtype=torch.float32
     )
-    model.eval()  # type: ignore[no-untyped-call]
+    model.eval()
     return tokenizer, model
 
 

@@ -6,10 +6,8 @@ import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
-
 import torch
 from transformers import AutoModel, AutoTokenizer, PreTrainedTokenizerBase
-
 MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 EMBEDDINGS_FILENAME = "embeddings.pt"
 EMBEDDINGS_VERSION = 1
@@ -22,7 +20,7 @@ def _load_model() -> tuple[PreTrainedTokenizerBase, torch.nn.Module]:
     torch.set_num_threads(max(1, (os.cpu_count() or 4) - 1))
     tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
     model = AutoModel.from_pretrained(MODEL_NAME, dtype=torch.float32)
-    model.eval()  # type: ignore[no-untyped-call]
+    model.eval()
     return tokenizer, model
 
 

@@ -70,6 +70,7 @@ def _connect(cache_path: Path) -> sqlite3.Connection:
     )
     return conn
 
+
 def _query_key(
     index_fp: str, query: str, k: int, mode: str = "bm25"
 ) -> str:

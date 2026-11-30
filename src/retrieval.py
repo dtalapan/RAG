@@ -62,6 +62,7 @@ def bm25_search(
         for doc_id, score in top
     ]
 
+
 def semantic_search(
     index: dict[str, Any],
     embeddings: Any,
