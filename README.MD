@@ -545,50 +545,69 @@ The project builds on a small number of wellestablished ideas and the
 following are the primary sources for each one.
 
 **Retrieval-augmented generation.**
+
 Lewis et al., *Retrieval-Augmented Generation for Knowledge-Intensive NLP
 Tasks*, NeurIPS 2020. <https://proceedings.neurips.cc/paper/2020/file/6b493230205f780e1bc26945df7481e5-Paper.pdf>
+
 Wikipedia page on RAG: <https://en.wikipedia.org/wiki/Retrieval-augmented_generation>
 
 **BM25.**
+
 Robertson and Zaragoza, *The Probabilistic Relevance Framework: BM25 and
 Beyond*, Foundations and Trends in Information Retrieval, 2009.
 <https://www.staff.city.ac.uk/~sbrp622/papers/foundations_bm25_review.pdf>
+
 Wikipedia page on BM25: <https://en.wikipedia.org/wiki/Okapi_BM25>
 
 **Reciprocal Rank Fusion.**
+
 Cormack, Clarke, and Büttcher, *Reciprocal Rank Fusion Outperforms
 Condorcet and Individual Rank Learning Methods*, SIGIR 2009.
 <https://cormack.uwaterloo.ca/cormacksigir09-rrf.pdf>
+
 Wikipedia page on RRF: <https://en.wikipedia.org/wiki/Reciprocal_rank_fusion>
 
 **Sentence embeddings.**
+
 Reimers and Gurevych, *Sentence-BERT: Sentence Embeddings using Siamese
 BERT-Networks*, EMNLP 2019. <https://aclanthology.org/D19-1410.pdf>
 
 **Cross-encoder reranking.**
+
 Nogueira and Cho, *Passage Re-ranking with BERT*, 2019.
 <https://github.com/DataTerminatorX/NLP/blob/master/2019_PASSAGE%20RE-RANKING%20WITH%20BERT.pdf>
+
 Wikipedia page on cross encoders: <https://en.wikipedia.org/wiki/Cross_encoder>
 
 **Python standard library.**
+
 The `ast` module for parsing Python source and computing node spans:
 <https://docs.python.org/3/library/ast.html>
+
 The `http.server` module for the HTTP API:
 <https://docs.python.org/3/library/http.server.html>
+
 The `sqlite3` module for the caching layer:
 <https://docs.python.org/3/library/sqlite3.html>
 
 **Libraries.**
+
 Python Fire for the CLI: <https://github.com/google/python-fire>
+
 Pydantic v2 for data validation: <https://docs.pydantic.dev/latest/>
+
 uv for package management: <https://docs.astral.sh/uv/>
+
 The `transformers` library for model loading and tokenization:
 <https://huggingface.co/docs/transformers>
 
 **Models.**
+
 Qwen/Qwen3-0.6B: <https://huggingface.co/Qwen/Qwen3-0.6B>
+
 sentence-transformers/all-MiniLM-L6-v2:
 <https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2>
+
 cross-encoder/ms-marco-MiniLM-L-6-v2:
 <https://huggingface.co/cross-encoder/ms-marco-MiniLM-L-6-v2>
 
