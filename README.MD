@@ -613,8 +613,8 @@ cross-encoder/ms-marco-MiniLM-L-6-v2:
 
 ### Use of AI
 
-AI assistance (Claude via the 42 AI platform) was used throughout this
-project as a review partner.
+AI assistance (Qwen itself and ChatGPT) was used throughout this
+project as a review partners.
 
 In every case, the author ran, measured and validated the result before
 it entered the codebase. Nothing was accepted on the AI's word alone.
